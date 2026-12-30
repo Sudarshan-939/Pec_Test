@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS question_section_active ON questions(section,active);

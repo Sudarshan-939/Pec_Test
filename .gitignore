@@ -6,6 +6,3 @@ output/
 .env
 .idea/
 .vscode/
-
-.github/modernize/
-node_modules/
