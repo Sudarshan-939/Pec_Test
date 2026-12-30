@@ -7,6 +7,7 @@ import java.sql.*;import java.util.*;
  public User find(String id)throws SQLException{return User.from(db.one("SELECT * FROM users WHERE id=?",id));}
  public boolean empty()throws SQLException{return db.one("SELECT id FROM users LIMIT 1")==null;}
  public boolean isDemo()throws SQLException{return db.one("SELECT id FROM users WHERE id='STU001' AND name='Demo Student'")!=null;}
+ public void resetPassword(String id,String salt,String hash)throws SQLException{db.run("UPDATE users SET salt=?,hash=? WHERE id=?",salt,hash,id);}
  public void save(User u)throws SQLException{db.run("INSERT INTO users VALUES(?,?,?,?,?,?,?)",u.id(),u.name(),u.role(),u.dept(),u.cohort(),u.salt(),u.hash());}
  public List<User> students()throws SQLException{return db.all("SELECT id,name,dept,cohort,role FROM users WHERE role='student'").stream().map(User::from).toList();}
  public List<User> studentsIn(String dept)throws SQLException{return db.all("SELECT id,name,dept,cohort,role FROM users WHERE role='student' AND dept=?",dept).stream().map(User::from).toList();}

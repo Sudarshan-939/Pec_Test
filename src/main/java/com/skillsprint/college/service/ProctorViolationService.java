@@ -9,9 +9,9 @@ import static com.skillsprint.college.util.Values.*;
   Attempt a=attempts.find(exam,u.id());if(a==null||a.completed())fail(409,"No active attempt");String type=str(body.get("category"));if(!ViolationPolicy.TYPES.contains(type))fail(400,"Unknown observation");
   if(!type.equals("unavailable")&&!type.equals("calibrating")&&!camera.activeFrame(exam,u.id()))type="unavailable";
   if(type.equals("phone_visible")||type.equals("face_outside")){Object confidence=body.get("confidence");if(!(confidence instanceof Number num)||num.doubleValue()<.70||num.doubleValue()>1.0)type="calibrating";}
-  final String category=type;return db.transaction(()->{var before=events.find(exam,u.id());var result=ViolationPolicy.sample(before,category,now());var state=result.state();events.save(exam,u.id(),state);
+  final String category=type;return db.transaction(()->{var before=events.find(exam,u.id());var result=ViolationPolicy.sample(before,category,now());var state=result.state();if(db.postgres()&&state.cancelled())state=new ViolationPolicy.State(state.category(),state.since(),state.lastSeen(),state.samples(),state.latched(),state.clearSince(),state.warnings(),state.lastWarning(),false,true);events.save(exam,u.id(),state);
    if(result.event()!=null)events.event(exam,u.id(),result.event(),state.warnings(),now(),null,null);
-   if(state.cancelled())camera.clearAttempt(exam,u.id());return obj("warningCount",state.warnings(),"cancelled",state.cancelled(),"needsReview",state.needsReview(),"event",result.event());});
+   if(state.cancelled())camera.clearAttempt(exam,u.id());return obj("warningCount",state.warnings(),"cancelled",state.cancelled(),"needsReview",state.needsReview(),"event",result.event(),"reviewOnly",db.postgres());});
  }
  private Exam authorized(User u,String exam,String student)throws Exception{policy.require(u,"mentor","hod");Exam e=exams.find(exam);User target=users.find(student);if(e==null||!e.cameraEnabled()||!same(e.owner(),u.id())||!policy.matches(e,u)||target==null||!target.hasRole("student")||!policy.matches(e,target))fail(404,"Review unavailable");return e;}
  public Object timeline(User u,String exam,String student)throws Exception{authorized(u,exam,student);var s=events.find(exam,student);return obj("warningCount",s.warnings(),"cancelled",s.cancelled(),"needsReview",s.needsReview(),"events",events.events(exam,student));}

@@ -9,7 +9,7 @@ import static com.skillsprint.college.util.Values.*;
  public boolean blocksPractice(User user)throws Exception{for(Exam e:exams.active(now()))if(policy.matches(e,user)){Attempt a=attempts.find(e.id(),user.id());if(a==null||!a.completed()&&!a.cancelled())return true;}return false;}
  public Attempt finish(Exam e,Attempt a)throws Exception{if(a.completed()||a.cancelled())return a;int score=0;for(String id:e.ids()){Object choice=a.answers().get(id);if(integer(choice)&&n(choice)==questions.find(id).answer())score++;}attempts.finish(a,score,now());proctor.clearAttempt(e.id(),a.userId());return attempts.find(e.id(),a.userId());}
  public void expire()throws Exception{for(Attempt a:attempts.expired(now()))finish(exams.find(a.exam()),a);}
- @Scheduled(fixedDelay=5000) public void expireBackground(){synchronized(db.lock()){try{expire();}catch(Exception e){System.err.println("Assessment expiry check failed");}}}
+ @Scheduled(fixedDelay=5000) public void expireBackground(){if(db.postgres())return;synchronized(db.lock()){try{expire();}catch(Exception e){System.err.println("Assessment expiry check failed");}}}
  public void authorizeCreate(User u){policy.require(u,"mentor","hod");}
  public void authorizeAttempt(User u,String id)throws Exception{scoped(u,id);}
  public Map<String,Object> create(User u,CreateExam b)throws Exception{
@@ -26,7 +26,7 @@ import static com.skillsprint.college.util.Values.*;
   if(a==null){attempts.start(e.id(),u.id(),now());a=attempts.find(e.id(),u.id());}
   if(a.cancelled())return cancelled(e,a);if(now()>=e.finish())a=finish(e,a);if(a.completed())return review(e,a);
   List<Map<String,Object>> qs=new ArrayList<>();for(String qid:e.ids())qs.add(ApiMapper.strip(questions.find(qid)));
-  return obj("id",e.id(),"title",e.title(),"finish",e.finish(),"now",now(),"questions",qs,"answers",a.answers(),"cameraEnabled",e.cameraEnabled(),"warningCount",a.warnings(),"needsReview",a.needsReview());
+  return obj("id",e.id(),"title",e.title(),"finish",e.finish(),"now",now(),"questions",qs,"answers",a.answers(),"cameraEnabled",e.cameraEnabled(),"cameraRelay",!db.postgres(),"reviewOnly",db.postgres(),"warningCount",a.warnings(),"needsReview",a.needsReview());
  }
  public Map<String,Object> answer(User u,String id,Answer b)throws Exception{return update(u,id,b,false);}
  public Map<String,Object> submit(User u,String id)throws Exception{return update(u,id,null,true);}

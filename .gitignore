@@ -8,3 +8,6 @@ output/
 .vscode/
 
 vendor-download/
+
+.vercel/
+.env.*

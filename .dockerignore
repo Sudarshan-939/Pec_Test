@@ -1,0 +1,11 @@
+data/
+target/
+vendor-download/
+.git/
+.vercel/
+.env*
+*.sqlite*
+*.log
+*.png
+*.jpg
+*.pdf
