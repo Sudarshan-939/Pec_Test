@@ -9,7 +9,7 @@ import static com.skillsprint.college.util.Values.*;
  public SessionFilter(SqliteStore db,SessionService sessions,JsonCodec json){this.db=db;this.sessions=sessions;this.json=json;}
  public static User user(HttpServletRequest request){return (User)request.getAttribute(USER);}
  @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)throws ServletException,IOException{
-  res.setHeader("Permissions-Policy","camera=(self), microphone=()");res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
+  res.setHeader("Permissions-Policy","camera=(self), microphone=()");res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; frame-ancestors 'none'");
   if(!req.getRequestURI().startsWith("/api/")){chain.doFilter(req,res);return;}
   synchronized(db.lock()){
    try{String origin=req.getHeader("Origin");boolean post="POST".equals(req.getMethod());if(post&&origin!=null){try{if(!Objects.equals(URI.create(origin).getAuthority(),req.getHeader("Host")))fail(403,"Origin not allowed");}catch(IllegalArgumentException e){fail(403,"Origin not allowed");}}

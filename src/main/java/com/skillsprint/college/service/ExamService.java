@@ -6,8 +6,8 @@ import static com.skillsprint.college.util.Values.*;
 @Service public class ExamService {
  private final SqliteStore db;private final ExamRepository exams;private final AttemptRepository attempts;private final QuestionRepository questions;private final UserRepository users;private final QuestionBankConfig bank;private final RolePolicy policy;private final ProctorService proctor;
  public ExamService(SqliteStore db,ExamRepository exams,AttemptRepository attempts,QuestionRepository questions,UserRepository users,QuestionBankConfig bank,RolePolicy policy,ProctorService proctor){this.db=db;this.exams=exams;this.attempts=attempts;this.questions=questions;this.users=users;this.bank=bank;this.policy=policy;this.proctor=proctor;}
- public boolean blocksPractice(User user)throws Exception{for(Exam e:exams.active(now()))if(policy.matches(e,user)){Attempt a=attempts.find(e.id(),user.id());if(a==null||!a.completed())return true;}return false;}
- public Attempt finish(Exam e,Attempt a)throws Exception{if(a.completed())return a;int score=0;for(String id:e.ids()){Object choice=a.answers().get(id);if(integer(choice)&&n(choice)==questions.find(id).answer())score++;}attempts.finish(a,score,now());proctor.clearAttempt(e.id(),a.userId());return attempts.find(e.id(),a.userId());}
+ public boolean blocksPractice(User user)throws Exception{for(Exam e:exams.active(now()))if(policy.matches(e,user)){Attempt a=attempts.find(e.id(),user.id());if(a==null||!a.completed()&&!a.cancelled())return true;}return false;}
+ public Attempt finish(Exam e,Attempt a)throws Exception{if(a.completed()||a.cancelled())return a;int score=0;for(String id:e.ids()){Object choice=a.answers().get(id);if(integer(choice)&&n(choice)==questions.find(id).answer())score++;}attempts.finish(a,score,now());proctor.clearAttempt(e.id(),a.userId());return attempts.find(e.id(),a.userId());}
  public void expire()throws Exception{for(Attempt a:attempts.expired(now()))finish(exams.find(a.exam()),a);}
  @Scheduled(fixedDelay=5000) public void expireBackground(){synchronized(db.lock()){try{expire();}catch(Exception e){System.err.println("Assessment expiry check failed");}}}
  public void authorizeCreate(User u){policy.require(u,"mentor","hod");}
@@ -24,31 +24,32 @@ import static com.skillsprint.college.util.Values.*;
  public Map<String,Object> start(User u,String id)throws Exception{
   Exam e=scoped(u,id);Attempt a=attempts.find(e.id(),u.id());if(a==null&&(now()<e.start()||now()>=e.finish()))fail(409,"Exam is not open");
   if(a==null){attempts.start(e.id(),u.id(),now());a=attempts.find(e.id(),u.id());}
-  if(now()>=e.finish())a=finish(e,a);if(a.completed())return review(e,a);
+  if(a.cancelled())return cancelled(e,a);if(now()>=e.finish())a=finish(e,a);if(a.completed())return review(e,a);
   List<Map<String,Object>> qs=new ArrayList<>();for(String qid:e.ids())qs.add(ApiMapper.strip(questions.find(qid)));
-  return obj("id",e.id(),"title",e.title(),"finish",e.finish(),"now",now(),"questions",qs,"answers",a.answers(),"cameraEnabled",e.cameraEnabled());
+  return obj("id",e.id(),"title",e.title(),"finish",e.finish(),"now",now(),"questions",qs,"answers",a.answers(),"cameraEnabled",e.cameraEnabled(),"warningCount",a.warnings(),"needsReview",a.needsReview());
  }
  public Map<String,Object> answer(User u,String id,Answer b)throws Exception{return update(u,id,b,false);}
  public Map<String,Object> submit(User u,String id)throws Exception{return update(u,id,null,true);}
  private Map<String,Object> update(User u,String id,Answer b,boolean submit)throws Exception{
   Exam e=scoped(u,id);Attempt a=attempts.find(e.id(),u.id());if(a==null)fail(409,"Start the exam first");
-  if(a.completed()||now()>=e.finish()||submit)return review(e,finish(e,a));
+  if(a.cancelled())return cancelled(e,a);if(a.completed()||now()>=e.finish()||submit)return review(e,finish(e,a));
   if(b.id()==null||!e.ids().contains(b.id())||!integer(b.choice())||n(b.choice())<0||n(b.choice())>3)fail(400,"Invalid option");
   Map<String,Object> answers=new LinkedHashMap<>(a.answers());answers.put(str(b.id()),b.choice());attempts.saveAnswers(a,answers);return obj("ok",true);
  }
+ private Map<String,Object> cancelled(Exam e,Attempt a){return obj("cancelled",true,"warningCount",a.warnings(),"message","Exam stopped; saved answers are preserved for mentor review.");}
  private Map<String,Object> review(Exam e,Attempt a)throws Exception{
   List<Map<String,Object>> sheet=new ArrayList<>();for(String id:e.ids()){Question q=questions.find(id);Object chosen=a.answers().get(id);sheet.add(obj("id",id,"prompt",q.data().get("prompt"),"options",q.data().get("options"),"chosen",chosen,"correct",q.answer(),"status",chosen==null?"Unanswered":integer(chosen)&&n(chosen)==q.answer()?"Right":"Wrong","explanation",q.explanation()));}return obj("submitted",true,"score",a.score(),"total",e.ids().size(),"answerSheet",sheet);
  }
  public List<Map<String,Object>> studentDashboard(User u)throws Exception{
   expire();List<Map<String,Object>> out=new ArrayList<>();for(Exam e:exams.all())if(policy.matches(e,u)){
-   Attempt a=attempts.find(e.id(),u.id());Map<String,Object> x=ApiMapper.exam(e);x.put("status",a!=null&&a.completed()?"Submitted":e.finish()<=now()?"Absent":a!=null?"In progress":"Available");x.put("score",a==null||!a.completed()?null:a.score());out.add(x);}
+   Attempt a=attempts.find(e.id(),u.id());Map<String,Object> x=ApiMapper.exam(e);x.put("status",a!=null&&a.cancelled()?"Cancelled":a!=null&&a.completed()?"Submitted":e.finish()<=now()?"Absent":a!=null?"In progress":"Available");x.put("score",a==null||!a.completed()?null:a.score());x.put("warningCount",a==null?0:a.warnings());x.put("needsReview",a!=null&&a.needsReview());out.add(x);}
   return out;
  }
  public List<Map<String,Object>> staffDashboard(User u)throws Exception{
   expire();List<Map<String,Object>> out=new ArrayList<>();for(Exam e:exams.all())if(policy.matches(e,u)){
    List<Map<String,Object>> students=new ArrayList<>();for(User s:users.studentsIn(e.dept())){
     if(!same(e.cohort(),"ALL")&&!same(e.cohort(),s.cohort()))continue;
-    Attempt a=attempts.find(e.id(),s.id());Map<String,Object> row=ApiMapper.student(s);row.put("status",a!=null&&a.completed()?"Submitted":a!=null?"In progress":now()>e.finish()?"Absent":"Not started");row.put("score",a==null||!a.completed()?null:a.score());students.add(row);
+    Attempt a=attempts.find(e.id(),s.id());Map<String,Object> row=ApiMapper.student(s);row.put("status",a!=null&&a.cancelled()?"Cancelled":a!=null&&a.completed()?"Submitted":a!=null?"In progress":now()>e.finish()?"Absent":"Not started");row.put("score",a==null||!a.completed()?null:a.score());row.put("warningCount",a==null?0:a.warnings());row.put("needsReview",a!=null&&a.needsReview());students.add(row);
    }Map<String,Object> x=ApiMapper.exam(e);x.put("results",students);out.add(x);}
   return out;
  }

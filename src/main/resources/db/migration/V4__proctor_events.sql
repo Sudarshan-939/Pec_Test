@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS proctor_state(exam TEXT NOT NULL,student TEXT NOT NULL,category TEXT NOT NULL,since_at INTEGER NOT NULL,seen_at INTEGER NOT NULL,samples INTEGER NOT NULL,latched INTEGER NOT NULL,clear_since INTEGER NOT NULL,warning_count INTEGER NOT NULL,last_warning INTEGER NOT NULL,cancelled INTEGER NOT NULL,needs_review INTEGER NOT NULL,PRIMARY KEY(exam,student));
+CREATE TABLE IF NOT EXISTS proctor_events(event_id INTEGER PRIMARY KEY,exam TEXT NOT NULL,student TEXT NOT NULL,category TEXT NOT NULL,warning_count INTEGER NOT NULL,observed INTEGER NOT NULL,reviewer TEXT,note TEXT);
+CREATE INDEX IF NOT EXISTS proctor_events_attempt ON proctor_events(exam,student,event_id);

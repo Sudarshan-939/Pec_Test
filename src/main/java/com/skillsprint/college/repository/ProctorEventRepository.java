@@ -1,0 +1,11 @@
+package com.skillsprint.college.repository;
+import com.skillsprint.college.service.ViolationPolicy.State;import org.springframework.stereotype.Repository;import java.util.*;
+import static com.skillsprint.college.util.Values.*;
+@Repository public class ProctorEventRepository {
+ private final SqliteStore db;public ProctorEventRepository(SqliteStore db){this.db=db;}
+ public State find(String exam,String student)throws Exception{var r=db.one("SELECT * FROM proctor_state WHERE exam=? AND student=?",exam,student);if(r==null)return com.skillsprint.college.service.ViolationPolicy.initial();
+ return new State(str(r.get("category")),n(r.get("since_at")),n(r.get("seen_at")),(int)n(r.get("samples")),n(r.get("latched"))==1,n(r.get("clear_since")),(int)n(r.get("warning_count")),n(r.get("last_warning")),n(r.get("cancelled"))==1,n(r.get("needs_review"))==1);}
+ public void save(String exam,String student,State s)throws Exception{db.run("INSERT INTO proctor_state VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(exam,student) DO UPDATE SET category=excluded.category,since_at=excluded.since_at,seen_at=excluded.seen_at,samples=excluded.samples,latched=excluded.latched,clear_since=excluded.clear_since,warning_count=excluded.warning_count,last_warning=excluded.last_warning,cancelled=excluded.cancelled,needs_review=excluded.needs_review",exam,student,s.category(),s.since(),s.lastSeen(),s.samples(),s.latched()?1:0,s.clearSince(),s.warnings(),s.lastWarning(),s.cancelled()?1:0,s.needsReview()?1:0);}
+ public void event(String exam,String student,String category,int count,long time,String reviewer,String note)throws Exception{db.run("INSERT INTO proctor_events(exam,student,category,warning_count,observed,reviewer,note) VALUES(?,?,?,?,?,?,?)",exam,student,category,count,time,reviewer,note);}
+ public List<Map<String,Object>> events(String exam,String student)throws Exception{return db.all("SELECT category,warning_count AS warningCount,observed,reviewer,note FROM proctor_events WHERE exam=? AND student=? ORDER BY event_id",exam,student);}
+}

@@ -12,7 +12,7 @@ import static com.skillsprint.college.util.Values.*;
  private boolean live(Exam e){return e!=null&&e.cameraEnabled()&&e.start()<=now()&&e.finish()>now();}
  public Object update(User u,String id,Map<String,Object> body)throws Exception{
   policy.require(u,"student");Exam e=exams.find(id);if(!live(e)||!policy.matches(e,u))fail(404,"Camera session unavailable");
-  Attempt a=attempts.find(id,u.id());if(a==null||a.completed())fail(409,"No active exam attempt");
+  Attempt a=attempts.find(id,u.id());if(a==null||a.completed()||a.cancelled())fail(409,"No active exam attempt");
   String status=str(body.get("status"));if(!List.of("active","denied","stopped").contains(status))fail(400,"Invalid camera status");
   Key key=new Key(id,u.id());Frame old=frames.get(key);String image=null;
   if(status.equals("active")){
@@ -29,10 +29,11 @@ import static com.skillsprint.college.util.Values.*;
  public Object views(User u,String id)throws Exception{
   policy.require(u,"mentor","hod");Exam e=exams.find(id);if(e==null||!e.cameraEnabled()||!same(e.owner(),u.id())||!policy.matches(e,u))fail(404,"Camera monitor unavailable");
   purge();List<Map<String,Object>> out=new ArrayList<>();for(User s:users.studentsIn(e.dept())){
-   if(!policy.matches(e,s))continue;Attempt a=attempts.find(id,s.id());Frame f=frames.get(new Key(id,s.id()));String state=!live(e)||a!=null&&a.completed()?"Submitted":a==null?"Not started":f==null?"Offline / awaiting consent":switch(f.status){case "active"->"Live";case "denied"->"Denied";default->"Stopped";};
-   out.add(obj("id",s.id(),"name",s.name(),"status",state,"image",state.equals("Live")?f.image:null));
+   if(!policy.matches(e,s))continue;Attempt a=attempts.find(id,s.id());Frame f=frames.get(new Key(id,s.id()));String state=a!=null&&a.cancelled()?"Cancelled - review":a!=null&&a.completed()?"Submitted":!live(e)?"Closed":a==null?"Not started":f==null?"Offline / awaiting consent":switch(f.status){case "active"->"Live";case "denied"->"Denied";default->"Stopped";};
+   out.add(obj("id",s.id(),"name",s.name(),"status",state,"image",state.equals("Live")?f.image:null,"warningCount",a==null?0:a.warnings(),"needsReview",a!=null&&a.needsReview()));
   }return obj("title",e.title(),"live",live(e),"students",out);
  }
+ public boolean activeFrame(String exam,String student){purge();Frame f=frames.get(new Key(exam,student));return f!=null&&f.status.equals("active");}
  public void clearAttempt(String exam,String student){frames.remove(new Key(exam,student));}
  public void clearUser(String id){frames.keySet().removeIf(k->k.student.equals(id));}
  private void purge(){frames.entrySet().removeIf(x->now()-x.getValue().seen>12000);}
