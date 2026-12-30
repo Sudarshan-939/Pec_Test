@@ -1,0 +1,11 @@
+target/
+data/
+output/
+*.sqlite*
+*.log
+.env
+.idea/
+.vscode/
+
+.github/modernize/
+node_modules/
