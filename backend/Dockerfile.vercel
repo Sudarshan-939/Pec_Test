@@ -6,7 +6,7 @@ COPY src ./src
 COPY deploy/frontend.sha256 /tmp/frontend.sha256
 # Vercel restricts its Docker context to backend/. Import the immutable, public
 # frontend source revision and verify each asset against the checked-in manifest.
-ARG FRONTEND_SOURCE_COMMIT=90d6ffe3d98e00ffacff87db54c9857ac7390f36
+ARG FRONTEND_SOURCE_COMMIT=aa7694a90fdd27f1524ffa26f1afe0dac7ae0b54
 ADD https://codeload.github.com/Sudarshan-939/Pec_Test/tar.gz/${FRONTEND_SOURCE_COMMIT} /tmp/pec-frontend-source.tar.gz
 RUN mkdir -p /build/frontend/public &&     tar -xzf /tmp/pec-frontend-source.tar.gz -C /build/frontend/public --strip-components=3 "Pec_Test-${FRONTEND_SOURCE_COMMIT}/frontend/public" &&     cd /build/frontend/public && sha256sum -c /tmp/frontend.sha256 &&     test "$(find . -type f | wc -l)" -eq "$(wc -l < /tmp/frontend.sha256)"
 RUN mvn -B package -DskipTests
