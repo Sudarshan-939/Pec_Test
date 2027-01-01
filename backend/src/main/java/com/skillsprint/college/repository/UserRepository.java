@@ -1,5 +1,6 @@
 package com.skillsprint.college.repository;
 import com.skillsprint.college.entity.User;
+import com.skillsprint.college.dto.PublicUserDto;
 import org.springframework.stereotype.Repository;
 import java.sql.*;import java.util.*;
 @Repository public class UserRepository {
@@ -9,6 +10,7 @@ import java.sql.*;import java.util.*;
  public boolean isDemo()throws SQLException{return db.one("SELECT id FROM users WHERE id='STU001' AND name='Demo Student'")!=null;}
  public void resetPassword(String id,String salt,String hash)throws SQLException{db.run("UPDATE users SET salt=?,hash=? WHERE id=?",salt,hash,id);}
  public void save(User u)throws SQLException{db.run("INSERT INTO users VALUES(?,?,?,?,?,?,?)",u.id(),u.name(),u.role(),u.dept(),u.cohort(),u.salt(),u.hash());}
+ public List<PublicUserDto> accountDirectory()throws SQLException{return db.all("SELECT id,name,role,dept,cohort FROM users WHERE role IN ('student','mentor','hod') ORDER BY role,UPPER(dept),UPPER(cohort),id").stream().map(r->new PublicUserDto((String)r.get("id"),(String)r.get("name"),(String)r.get("role"),(String)r.get("dept"),(String)r.get("cohort"))).toList();}
  public List<User> students()throws SQLException{return db.all("SELECT id,name,dept,cohort,role FROM users WHERE role='student'").stream().map(User::from).toList();}
  public List<User> studentsIn(String dept)throws SQLException{return db.all("SELECT id,name,dept,cohort,role FROM users WHERE role='student' AND dept=?",dept).stream().map(User::from).toList();}
  public List<Map<String,Object>> registrationOptions()throws SQLException{return db.all("SELECT DISTINCT dept,cohort FROM users WHERE role='student' ORDER BY dept,cohort");}

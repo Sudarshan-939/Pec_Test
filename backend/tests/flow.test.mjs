@@ -21,6 +21,9 @@ test('real API: scoped login, practice, exam broadcast, scoring, HOD/principal r
  const demoPw=(await call('public-config')).data.demoPassword;assert.ok(demoPw);
  const auth=async id=>(await call('login',{id,password:demoPw})).cookie;
  const [s1,s2,s3,m,h,h2,p]=await Promise.all(['STU001','STU002','STU003','MENTOR01','HOD01','HOD02','PRINCIPAL'].map(auth));assert.ok([s1,s2,s3,m,h,h2,p].every(Boolean));
+ const directory=await call('users/directory',undefined,p);assert.equal(directory.status,200);assert.deepEqual(Object.keys(directory.data).sort(),['hods','mentors','students']);assert.equal(directory.data.students.length,3);assert.equal(directory.data.mentors.length,1);assert.equal(directory.data.hods.length,2);
+ for(const account of Object.values(directory.data).flat())assert.deepEqual(Object.keys(account).sort(),['cohort','dept','id','name','role']);
+ assert.equal((await call('users/directory')).status,401);for(const nonPrincipal of [s1,m,h])assert.equal((await call('users/directory',undefined,nonPrincipal)).status,403);
  let qs=await call('practice',{section:'s1',difficulty:'Hard'},s1);assert.equal(qs.status,200);assert.equal(qs.data.length,10);assert.ok(qs.data.every(q=>!('answer'in q)&&q.options.length===4&&q.difficulty==='Hard'));
  let q=bank.find(x=>x.id===qs.data[0].id);assert.equal((await call('practice/hint',{id:q.id},s1)).status,200);assert.equal((await call('practice/hint',{id:q.id},s2)).status,409);let pr=await call('practice/answer',{id:q.id,choice:q.answer},s1);assert.equal(pr.data.correct,true);assert.equal((await call('practice/hint',{id:q.id},s1)).status,409);
  for(const level of levels){let r=await call('practice',{section:'s19',difficulty:level,size:200},s1);assert.equal(r.data.length,200);assert.ok(r.data.every(q=>q.difficulty===level));}
@@ -58,6 +61,10 @@ test('real API: scoped login, practice, exam broadcast, scoring, HOD/principal r
  assert.equal((await call('registrations/NEWREG1/review',{approve:true},h)).status,404);
  assert.equal((await call('registrations/NEWREG1/review',{approve:true},h2)).status,200);
  assert.ok((await call('login',{id:reg.id,password:reg.password})).cookie);
+ for(const role of ['mentor','hod'])assert.equal((await call('users',{id:'DIR_'+role.toUpperCase(),name:'Directory '+role,dept:'ECE',cohort:'II-B',role,password:randomBytes(16).toString('hex')},p)).status,200);
+ const refreshedDirectory=(await call('users/directory',undefined,p)).data;
+ assert.ok(refreshedDirectory.students.some(a=>a.id===reg.id&&a.dept==='ECE'&&a.cohort==='III-A'));
+ assert.ok(refreshedDirectory.mentors.some(a=>a.id==='DIR_MENTOR'&&a.dept==='ECE'&&a.cohort==='II-B'));assert.ok(refreshedDirectory.hods.some(a=>a.id==='DIR_HOD'&&a.dept==='ECE'&&a.cohort==='II-B'));
  const html=await fetch(base+'/');assert.equal(html.status,200);assert.match(await html.text(),/<title>PEC Test/);const script=await fetch(base+'/app.js');assert.equal(script.status,200);assert.match(await script.text(),/PEC Test/);assert.equal((await fetch(base+'/vision/blaze_face_short_range.tflite')).status,200);
  // Principal-target password changes require current acting-principal credentials.
  const selfPw=five(),again=await auth('PRINCIPAL');assert.ok(again);

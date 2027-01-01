@@ -88,3 +88,7 @@ For the migration smoke test, pass the actual local demonstration password priva
 ## Password management
 
 Only an authenticated Principal can change any existing account password, including their own or another principal account. For a principal target, supply the acting principal current password; incorrect confirmations are rate-limited across sessions. A successful change immediately revokes all target sessions and an own-account change returns to the sign-in page. Other user reset behavior, password hashing, the 5–100 character user-facing minimum, and production bootstrap rules remain unchanged.
+
+## Principal Accounts directory
+
+The Principal Overview includes an Accounts panel, also available through the Accounts navigation. Students, Mentors and HODs appear in separate role tabs, with department groups and filters and actual enrolled account details (name, College ID, department, section). The directory is loaded dynamically from the database and has separate controls from Manage accounts. The GET /api/users/directory route is Principal-only and returns an explicit five-field projection: id, name, role, dept, and cohort (section). No credential hashes or salts are selected. Other roles retain their existing scope.

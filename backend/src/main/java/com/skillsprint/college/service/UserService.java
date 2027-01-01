@@ -1,11 +1,15 @@
 package com.skillsprint.college.service;
-import com.skillsprint.college.dto.Requests.Enroll;import com.skillsprint.college.entity.User;import com.skillsprint.college.repository.*;import com.skillsprint.college.config.AppSettings;import com.skillsprint.college.security.*;
+import com.skillsprint.college.dto.Requests.Enroll;import com.skillsprint.college.dto.AccountDirectoryDto;import com.skillsprint.college.entity.User;import com.skillsprint.college.repository.*;import com.skillsprint.college.config.AppSettings;import com.skillsprint.college.security.*;
 import org.springframework.stereotype.Service;import java.util.*;
 import static com.skillsprint.college.util.Values.*;
 @Service public class UserService {
  private final UserRepository users;private final RolePolicy policy;private final PasswordService passwords;private final SqliteStore db;private final SessionRepository sessions;private final AppSettings settings;private final RuntimeRepository rates;
  public UserService(UserRepository users,RolePolicy policy,PasswordService passwords,SqliteStore db,SessionRepository sessions,AppSettings settings,RuntimeRepository rates){this.rates=rates;this.db=db;this.sessions=sessions;this.settings=settings;this.users=users;this.policy=policy;this.passwords=passwords;}
  public void authorizeEnrollment(User principal){policy.require(principal,"principal");}
+ public AccountDirectoryDto accountDirectory(User principal)throws Exception{
+  policy.require(principal,"principal");var accounts=users.accountDirectory();
+  return new AccountDirectoryDto(accounts.stream().filter(a->"student".equals(a.role())).toList(),accounts.stream().filter(a->"mentor".equals(a.role())).toList(),accounts.stream().filter(a->"hod".equals(a.role())).toList());
+ }
  public Map<String,Object> enroll(User principal,Enroll i)throws Exception{
   policy.require(principal,"principal");
   if(!i.id().matches("^[A-Z0-9_-]{3,30}$")||i.name().isBlank()||!List.of("student","mentor","hod").contains(i.role())||i.dept().isBlank()||i.cohort().isBlank()||i.password().length()<5||i.password().length()>100)fail(400,"Valid ID, role, department, group and minimum 5-character password required.");
