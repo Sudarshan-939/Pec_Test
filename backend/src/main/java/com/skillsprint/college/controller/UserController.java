@@ -1,7 +1,7 @@
 package com.skillsprint.college.controller;
-import com.skillsprint.college.dto.Requests.Enroll;import com.skillsprint.college.security.SessionFilter;import com.skillsprint.college.service.UserService;import com.skillsprint.college.util.JsonCodec;import jakarta.servlet.http.*;import org.springframework.web.bind.annotation.*;
+import com.skillsprint.college.dto.Requests.Enroll;import com.skillsprint.college.security.SessionFilter;import com.skillsprint.college.security.SessionService;import com.skillsprint.college.service.UserService;import com.skillsprint.college.util.JsonCodec;import jakarta.servlet.http.*;import org.springframework.web.bind.annotation.*;
 @RestController @RequestMapping("/api/users") public class UserController {
- private final UserService service;private final JsonCodec json;public UserController(UserService service,JsonCodec json){this.service=service;this.json=json;}
- @PostMapping("/{id}/reset-password") public Object reset(@PathVariable String id,HttpServletRequest req)throws Exception{return service.reset(SessionFilter.user(req),id,com.skillsprint.college.util.Values.str(json.body(req).get("password")));}
+ private final UserService service;private final JsonCodec json;private final SessionService sessions;public UserController(UserService service,JsonCodec json,SessionService sessions){this.service=service;this.json=json;this.sessions=sessions;}
+ @PostMapping("/{id}/reset-password") public Object reset(@PathVariable String id,HttpServletRequest req,HttpServletResponse res)throws Exception{var actor=SessionFilter.user(req);service.authorizeEnrollment(actor);var body=json.body(req);var result=service.reset(actor,id,com.skillsprint.college.util.Values.str(body.get("password")),com.skillsprint.college.util.Values.str(body.get("currentPassword")));if(Boolean.TRUE.equals(result.get("signedOut")))res.setHeader("Set-Cookie",sessions.cookie("",true));return result;}
  @PostMapping public Object enroll(HttpServletRequest req)throws Exception{service.authorizeEnrollment(SessionFilter.user(req));return service.enroll(SessionFilter.user(req),Enroll.of(json.body(req)));}
 }

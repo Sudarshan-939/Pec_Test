@@ -42,9 +42,9 @@ test('real API: scoped login, practice, exam broadcast, scoring, HOD/principal r
  const newUser={id:'NEW001',name:'Demo New',role:'student',dept:'ECE',cohort:'III-A',password:five()};
  assert.equal((await call('users',{...newUser,password:newUser.password.slice(0,4)},p)).status,400);
  assert.equal((await call('users',newUser,p)).status,200);
- assert.ok((await call('login',{id:newUser.id,password:newUser.password})).cookie);
+ const oldUserCookie=(await call('login',{id:newUser.id,password:newUser.password})).cookie;assert.ok(oldUserCookie);
  const resetPw=five();assert.equal((await call('users/NEW001/reset-password',{password:resetPw.slice(0,4)},p)).status,400);
- assert.equal((await call('users/NEW001/reset-password',{password:resetPw},p)).status,200);
+ assert.equal((await call('users/NEW001/reset-password',{password:resetPw},p)).status,200);assert.equal((await call('me',undefined,oldUserCookie)).status,401);
  assert.ok((await call('login',{id:newUser.id,password:resetPw})).cookie);
  assert.equal((await call('login',{id:newUser.id,password:newUser.password})).status,401);
  assert.equal((await call('questions',{section:'s1',prompt:'What is 20% of 100?',options:['10','20','30','40'],answer:1,explanation:'100 × 0.2 = 20'},m)).status,200);
@@ -59,5 +59,18 @@ test('real API: scoped login, practice, exam broadcast, scoring, HOD/principal r
  assert.equal((await call('registrations/NEWREG1/review',{approve:true},h2)).status,200);
  assert.ok((await call('login',{id:reg.id,password:reg.password})).cookie);
  const html=await fetch(base+'/');assert.equal(html.status,200);assert.match(await html.text(),/<title>PEC Test/);const script=await fetch(base+'/app.js');assert.equal(script.status,200);assert.match(await script.text(),/PEC Test/);assert.equal((await fetch(base+'/vision/blaze_face_short_range.tflite')).status,200);
+ // Principal-target password changes require current acting-principal credentials.
+ const selfPw=five(),again=await auth('PRINCIPAL');assert.ok(again);
+ assert.equal((await call('users/PRINCIPAL/reset-password',{password:selfPw})).status,401);
+ for(const nonPrincipal of [s1,m,h])assert.equal((await call('users/PRINCIPAL/reset-password',{password:selfPw,currentPassword:demoPw},nonPrincipal)).status,403);
+ assert.equal((await call('users/UNKNOWN999/reset-password',{password:selfPw},p)).status,404);
+ assert.equal((await call('users/PRINCIPAL/reset-password',{password:selfPw.slice(0,4),currentPassword:demoPw},p)).status,400);
+ assert.equal((await call('users/PRINCIPAL/reset-password',{password:selfPw},p)).status,400);
+ assert.equal((await call('users/PRINCIPAL/reset-password',{password:selfPw,currentPassword:randomBytes(16).toString('hex')},p)).status,403);
+ assert.equal((await call('me',undefined,p)).status,200);
+ let changed=await call('users/PRINCIPAL/reset-password',{password:selfPw,currentPassword:demoPw},p);assert.equal(changed.status,200);assert.equal(changed.data.signedOut,true);assert.equal(changed.cookie,'session=');
+ assert.equal((await call('me',undefined,p)).status,401);assert.equal((await call('me',undefined,again)).status,401);
+ assert.equal((await call('login',{id:'PRINCIPAL',password:demoPw})).status,401);
+ assert.ok((await call('login',{id:'PRINCIPAL',password:selfPw})).cookie);
  }finally{child.kill();}
 });

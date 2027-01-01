@@ -3,14 +3,26 @@ import com.skillsprint.college.dto.Requests.Enroll;import com.skillsprint.colleg
 import org.springframework.stereotype.Service;import java.util.*;
 import static com.skillsprint.college.util.Values.*;
 @Service public class UserService {
- private final UserRepository users;private final RolePolicy policy;private final PasswordService passwords;private final SqliteStore db;private final SessionRepository sessions;private final AppSettings settings;
- public UserService(UserRepository users,RolePolicy policy,PasswordService passwords,SqliteStore db,SessionRepository sessions,AppSettings settings){this.db=db;this.sessions=sessions;this.settings=settings;this.users=users;this.policy=policy;this.passwords=passwords;}
+ private final UserRepository users;private final RolePolicy policy;private final PasswordService passwords;private final SqliteStore db;private final SessionRepository sessions;private final AppSettings settings;private final RuntimeRepository rates;
+ public UserService(UserRepository users,RolePolicy policy,PasswordService passwords,SqliteStore db,SessionRepository sessions,AppSettings settings,RuntimeRepository rates){this.rates=rates;this.db=db;this.sessions=sessions;this.settings=settings;this.users=users;this.policy=policy;this.passwords=passwords;}
  public void authorizeEnrollment(User principal){policy.require(principal,"principal");}
  public Map<String,Object> enroll(User principal,Enroll i)throws Exception{
   policy.require(principal,"principal");
   if(!i.id().matches("^[A-Z0-9_-]{3,30}$")||i.name().isBlank()||!List.of("student","mentor","hod").contains(i.role())||i.dept().isBlank()||i.cohort().isBlank()||i.password().length()<5||i.password().length()>100)fail(400,"Valid ID, role, department, group and minimum 5-character password required.");
   if(settings.hosted()&&PasswordService.isRetiredDemoPassword(i.password()))fail(400,"Choose a password other than the local demo password.");if(users.find(i.id())!=null)fail(409,"ID already exists");String salt=passwords.randomHex(16);users.save(new User(i.id(),i.name(),i.role(),i.dept(),i.cohort(),salt,passwords.hash(i.password(),salt)));return obj("ok",true);
  }
- public Map<String,Object> reset(User principal,String id,String password)throws Exception{policy.require(principal,"principal");User student=users.find(id);if(student==null||student.hasRole("principal"))fail(404,"Account unavailable");if(password.length()<5||password.length()>100||PasswordService.isRetiredDemoPassword(password))fail(400,"Choose a new password of 5-100 characters (not the local demo password).");return db.transaction(()->{String salt=passwords.randomHex(16);users.resetPassword(id,salt,passwords.hash(password,salt));sessions.revokeUser(id);return obj("ok",true);});}
+ public Map<String,Object> reset(User principal,String id,String password,String currentPassword)throws Exception{
+  policy.require(principal,"principal");
+  User target=users.find(id);if(target==null)fail(404,"Account unavailable");
+  if(password.length()<5||password.length()>100||PasswordService.isRetiredDemoPassword(password))fail(400,"Choose a new password of 5-100 characters (not the local demo password).");
+  boolean principalTarget=target.hasRole("principal"),self=target.id().equals(principal.id());
+  if(principalTarget){
+   if(currentPassword.isEmpty())fail(400,"Enter your current principal password to change a principal account.");
+   rates.rate("principal-password-reset",principal.id(),5,60000,"Too many password confirmation attempts. Try again in one minute.");
+   User acting=users.find(principal.id());
+   if(acting==null||!acting.hasRole("principal")||currentPassword.length()>300||!passwords.matches(currentPassword,acting.salt(),acting.hash()))fail(403,"Your current principal password is incorrect.");
+  }
+  return db.transaction(()->{String salt=passwords.randomHex(16);users.resetPassword(target.id(),salt,passwords.hash(password,salt));sessions.revokeUser(target.id());if(principalTarget)rates.clearRate("principal-password-reset",principal.id());return obj("ok",true,"signedOut",self);});
+ }
  public List<User> visibleStudents(User viewer)throws Exception{return users.students().stream().filter(s->policy.viewsStudent(s,viewer)).toList();}
 }

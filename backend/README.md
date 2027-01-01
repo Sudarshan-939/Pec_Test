@@ -84,3 +84,7 @@ tests/hosted-postgres.mjs is a disposable local-only PostgreSQL integration test
 
 Official deployment docs: https://vercel.com/docs/functions/runtimes/container ; https://vercel.com/docs/postgres ; https://vercel.com/marketplace/neon .
 For the migration smoke test, pass the actual local demonstration password privately through the process environment (`LOCAL_DEMO_PASSWORD`); it is not saved or printed. Production rejects the retired public demo credential before authentication, even if an older database retains its hash. No local account or session is changed by this policy.
+
+## Password management
+
+Only an authenticated Principal can change any existing account password, including their own or another principal account. For a principal target, supply the acting principal current password; incorrect confirmations are rate-limited across sessions. A successful change immediately revokes all target sessions and an own-account change returns to the sign-in page. Other user reset behavior, password hashing, the 5–100 character user-facing minimum, and production bootstrap rules remain unchanged.
