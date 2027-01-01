@@ -1,9 +1,14 @@
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /build/backend
-COPY backend/pom.xml .
+COPY pom.xml .
 RUN mvn -B dependency:go-offline
-COPY backend/src ./src
-COPY frontend/public /build/frontend/public
+COPY src ./src
+COPY deploy/frontend.sha256 /tmp/frontend.sha256
+# Vercel restricts its Docker context to backend/. Import the immutable, public
+# frontend source revision and verify each asset against the checked-in manifest.
+ARG FRONTEND_SOURCE_COMMIT=525f587199310497441b9f4df0fd5f11bb36dd41
+ADD https://codeload.github.com/Sudarshan-939/Pec_Test/tar.gz/${FRONTEND_SOURCE_COMMIT} /tmp/pec-frontend-source.tar.gz
+RUN mkdir -p /build/frontend/public &&     tar -xzf /tmp/pec-frontend-source.tar.gz -C /build/frontend/public --strip-components=3 "Pec_Test-${FRONTEND_SOURCE_COMMIT}/frontend/public" &&     cd /build/frontend/public && sha256sum -c /tmp/frontend.sha256 &&     test "$(find . -type f | wc -l)" -eq "$(wc -l < /tmp/frontend.sha256)"
 RUN mvn -B package -DskipTests
 FROM eclipse-temurin:21-jre
 WORKDIR /app
