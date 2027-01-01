@@ -47,7 +47,7 @@ import static com.skillsprint.college.util.Values.*;
  }
  public List<Map<String,Object>> staffDashboard(User u)throws Exception{
   expire();List<Map<String,Object>> out=new ArrayList<>();for(Exam e:exams.all())if(policy.matches(e,u)){
-   List<Map<String,Object>> students=new ArrayList<>();for(User s:users.studentsIn(e.dept())){
+   List<Map<String,Object>> students=new ArrayList<>();for(User s:users.reportStudents(e.dept(),e.start(),e.id())){
     if(!same(e.cohort(),"ALL")&&!same(e.cohort(),s.cohort()))continue;
     Attempt a=attempts.find(e.id(),s.id());Map<String,Object> row=ApiMapper.student(s);row.put("status",a!=null&&a.cancelled()?"Cancelled":a!=null&&a.completed()?"Submitted":a!=null?"In progress":now()>e.finish()?"Absent":"Not started");row.put("score",a==null||!a.completed()?null:a.score());row.put("warningCount",a==null?0:a.warnings());row.put("needsReview",a!=null&&a.needsReview());students.add(row);
    }Map<String,Object> x=ApiMapper.exam(e);x.put("results",students);out.add(x);}

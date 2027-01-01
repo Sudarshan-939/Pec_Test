@@ -14,7 +14,7 @@ import static com.skillsprint.college.util.Values.*;
   if(b.containsKey("role")&&!same(b.get("role"),"student"))fail(400,"Only student accounts can be requested.");
   if(!id.matches("^[A-Z0-9_-]{3,30}$")||name.length()<2||!dept.matches("^[A-Z0-9][A-Z0-9 _-]{1,29}$")||!List.of("I","II","III","IV").contains(year)||!section.matches("^[A-Z0-9][A-Z0-9-]{0,9}$")||pw.length()<5||pw.length()>100||!pw.equals(confirm))fail(400,"Enter a valid roll number, name, department, year, section, and matching passwords of 5–100 characters.");
   if(db.postgres()&&PasswordService.isRetiredDemoPassword(pw))fail(400,"Choose a password other than the local demo password.");if(!users.cohortExists(dept,cohort))fail(400,"Choose an existing college department and section.");
-  if(users.find(id)!=null||registrations.find(id)!=null)fail(409,"This roll number is already registered or has a request. Contact your college staff.");
+  if(users.exists(id)||registrations.find(id)!=null)fail(409,"This roll number is already registered or has a request. Contact your college staff.");
   String salt=passwords.randomHex(16);registrations.add(new Registration(id,name,dept,cohort,salt,passwords.hash(pw,salt),time,"Pending",null,null));return obj("status","Pending","message","Your student account needs staff approval before sign-in.");
  }
  public List<Map<String,Object>> list(User viewer)throws Exception{
@@ -23,6 +23,6 @@ import static com.skillsprint.college.util.Values.*;
  private Map<String,Object> safe(Registration r){return obj("id",r.id(),"name",r.name(),"dept",r.dept(),"cohort",r.cohort(),"requested",r.requested(),"status",r.status(),"reviewed",r.reviewed());}
  public Map<String,Object> review(User viewer,String id,Object approved)throws Exception{
   policy.require(viewer,"mentor","hod","principal");Registration r=registrations.find(id);if(r==null||!policy.managesRegistration(r.dept(),r.cohort(),viewer))fail(404,"Registration not found");if(!same(r.status(),"Pending"))fail(409,"This request has already been reviewed.");if(!(approved instanceof Boolean))fail(400,"Choose approve or reject.");
-  return db.transaction(()->{if(Boolean.TRUE.equals(approved)){if(users.find(r.id())!=null)fail(409,"This roll number is already enrolled.");users.save(new User(r.id(),r.name(),"student",r.dept(),r.cohort(),r.salt(),r.hash()));}String status=Boolean.TRUE.equals(approved)?"Approved":"Rejected";registrations.review(id,status,viewer.id(),now());return obj("status",status);});
+  return db.transaction(()->{if(Boolean.TRUE.equals(approved)){if(users.exists(r.id()))fail(409,"This roll number is already enrolled.");users.save(new User(r.id(),r.name(),"student",r.dept(),r.cohort(),r.salt(),r.hash()));}String status=Boolean.TRUE.equals(approved)?"Approved":"Rejected";registrations.review(id,status,viewer.id(),now());return obj("status",status);});
  }
 }

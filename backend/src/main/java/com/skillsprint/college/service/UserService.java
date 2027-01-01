@@ -13,7 +13,7 @@ import static com.skillsprint.college.util.Values.*;
  public Map<String,Object> enroll(User principal,Enroll i)throws Exception{
   policy.require(principal,"principal");
   if(!i.id().matches("^[A-Z0-9_-]{3,30}$")||i.name().isBlank()||!List.of("student","mentor","hod").contains(i.role())||i.dept().isBlank()||i.cohort().isBlank()||i.password().length()<5||i.password().length()>100)fail(400,"Valid ID, role, department, group and minimum 5-character password required.");
-  if(settings.hosted()&&PasswordService.isRetiredDemoPassword(i.password()))fail(400,"Choose a password other than the local demo password.");if(users.find(i.id())!=null)fail(409,"ID already exists");String salt=passwords.randomHex(16);users.save(new User(i.id(),i.name(),i.role(),i.dept(),i.cohort(),salt,passwords.hash(i.password(),salt)));return obj("ok",true);
+  if(settings.hosted()&&PasswordService.isRetiredDemoPassword(i.password()))fail(400,"Choose a password other than the local demo password.");if(users.exists(i.id()))fail(409,"ID already exists");String salt=passwords.randomHex(16);users.save(new User(i.id(),i.name(),i.role(),i.dept(),i.cohort(),salt,passwords.hash(i.password(),salt)));return obj("ok",true);
  }
  public Map<String,Object> reset(User principal,String id,String password,String currentPassword)throws Exception{
   policy.require(principal,"principal");
@@ -27,6 +27,19 @@ import static com.skillsprint.college.util.Values.*;
    if(acting==null||!acting.hasRole("principal")||currentPassword.length()>300||!passwords.matches(currentPassword,acting.salt(),acting.hash()))fail(403,"Your current principal password is incorrect.");
   }
   return db.transaction(()->{String salt=passwords.randomHex(16);users.resetPassword(target.id(),salt,passwords.hash(password,salt));sessions.revokeUser(target.id());if(principalTarget)rates.clearRate("principal-password-reset",principal.id());return obj("ok",true,"signedOut",self);});
+ }
+ public Map<String,Object> archive(User principal,String id,String confirmation,String currentPassword)throws Exception{
+  policy.require(principal,"principal");
+  User target=users.find(id);
+  if(target==null){if(users.archived(id))fail(409,"Account is already deleted.");fail(404,"Account unavailable.");}
+  if(!List.of("student","mentor","hod").contains(target.role()))fail(403,"Principal accounts cannot be deleted.");
+  if(!id.equals(confirmation))fail(400,"Confirm the exact College ID before deleting.");
+  if(currentPassword.isEmpty())fail(400,"Enter your current principal password.");
+  rates.rate("principal-account-delete",principal.id(),5,60000,"Too many password confirmation attempts. Try again in one minute.");
+  User actor=users.find(principal.id());
+  if(actor==null||!actor.hasRole("principal")||currentPassword.length()>300||!passwords.matches(currentPassword,actor.salt(),actor.hash()))fail(403,"Your current principal password is incorrect.");
+  if(users.hasLiveExam(target,now()))fail(409,"This account has a live assessment. Wait until it closes before deleting.");
+  return db.transaction(()->{users.archive(id,principal.id(),now());sessions.revokeUser(id);rates.clearRate("principal-account-delete",principal.id());return obj("ok",true);});
  }
  public List<User> visibleStudents(User viewer)throws Exception{return users.students().stream().filter(s->policy.viewsStudent(s,viewer)).toList();}
 }
